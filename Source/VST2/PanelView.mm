@@ -149,13 +149,13 @@ void drawLed (CGFloat cx, CGFloat cy, CGFloat r, bool lit)
         [NSGraphicsContext saveGraphicsState];
         NSShadow* sh = [[[NSShadow alloc] init] autorelease];
         [sh setShadowOffset: NSMakeSize (0.0, 0.0)];
-        [sh setShadowBlurRadius: 6.0];
-        [sh setShadowColor: rgba (255, 50, 30, 0.95)];
+        [sh setShadowBlurRadius: 8.0];
+        [sh setShadowColor: rgba (255, 40, 20, 1.0)];
         [sh set];
         [rgb (240, 40, 24) set];
         [p fill];
         [NSGraphicsContext restoreGraphicsState];
-        NSGradient* g = [[[NSGradient alloc] initWithStartingColor: rgb (255, 170, 150) endingColor: rgb (232, 34, 22)] autorelease];
+        NSGradient* g = [[[NSGradient alloc] initWithStartingColor: rgb (255, 110, 84) endingColor: rgb (226, 22, 12)] autorelease];
         [g drawInBezierPath: p relativeCenterPosition: NSMakePoint (-0.2, -0.3)];
     }
     else
@@ -564,7 +564,7 @@ static CGFloat fitFontSize (const char* s, CGFloat size, CGFloat maxW)
     for (int k = 0; k < 3; ++k)
     {
         const bool lit = k == pos;
-        drawLed (kLegendX[k], kLegendY - 6.0, 3.2, lit);
+        drawLed (kLegendX[k], kLegendY - 7.0, 4.2, lit);
         drawText (kLegend[k], boldFont (9.0), lit ? rgb (190, 20, 12) : ink, kLegendX[k], kLegendY + 6.0);
     }
 }
