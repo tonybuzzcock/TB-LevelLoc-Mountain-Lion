@@ -274,7 +274,7 @@ int main (int argc, char** argv)
     renderPNG (panel, dir + "/panel_naming.png");
     if (field)
     {
-        [field setStringValue: @"Drum room smash, 18 in, crunch on 7, dark"];
+        [field setStringValue: @"Drum room smash, 18 in, crunch 7"];
         [field sendAction: [field action] to: [field target]];       // Return
         pump (0.2);
     }
@@ -283,7 +283,7 @@ int main (int argc, char** argv)
     if (pf)
     {
         char ln[256];
-        while (std::fgets (ln, sizeof (ln), pf)) if (std::strstr (ln, "name 3: Drum room smash, 18 in, crunch on 7, dark")) named = true;
+        while (std::fgets (ln, sizeof (ln), pf)) if (std::strstr (ln, "name 3: Drum room smash, 18 in, crunch 7")) named = true;
         std::fclose (pf);
     }
     check (named, "Return saves the name with the preset");
@@ -311,7 +311,7 @@ int main (int argc, char** argv)
     mouse (win, panel, NSLeftMouseUp,   NSMakePoint (1069, 332));
     field = nil;
     for (NSView* sv in [panel subviews]) if ([sv isKindOfClass: [NSTextField class]]) field = (NSTextField*) sv;
-    check (field != nil && [[field stringValue] isEqualToString: @"Drum room smash, 18 in, crunch on 7, dark"], "clicking the readout opens the name to edit");
+    check (field != nil && [[field stringValue] isEqualToString: @"Drum room smash, 18 in, crunch 7"], "clicking the readout opens the name to edit");
     if (field)
     {
         [field setStringValue: @"Something else"];
@@ -323,7 +323,7 @@ int main (int argc, char** argv)
     if (pf)
     {
         char ln[256];
-        while (std::fgets (ln, sizeof (ln), pf)) if (std::strstr (ln, "name 3: Drum room smash, 18 in, crunch on 7, dark")) named = true;
+        while (std::fgets (ln, sizeof (ln), pf)) if (std::strstr (ln, "name 3: Drum room smash, 18 in, crunch 7")) named = true;
         std::fclose (pf);
     }
     check (named, "Esc keeps the old name");

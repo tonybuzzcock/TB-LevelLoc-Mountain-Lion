@@ -1004,7 +1004,7 @@ static CGFloat fitFontSize (const char* s, CGFloat size, CGFloat maxW)
         }
         case kCtlToggle:
             host->guiBeginEdit (c.param);
-            [self setParam: c.param value: isOn (shown[c.param]) ? 0.0f : 1.0f];
+            [self setParam: c.param value: isOn (host->getParam (c.param)) ? 0.0f : 1.0f];
             host->guiEndEdit (c.param);
             return;
         case kCtlSlide3:
@@ -1035,6 +1035,7 @@ static CGFloat fitFontSize (const char* s, CGFloat size, CGFloat maxW)
         [self setParam: c.param value: kDefaults[c.param]];   // double-click: back to default
     dragCtl = i;
     dragStartY = p.y;
+    shown[c.param] = host->getParam (c.param);     // start from where the plugin is now (automation)
     dragStartValue = shown[c.param];
     [self setNeedsDisplay: YES];
 }
@@ -1069,7 +1070,7 @@ static CGFloat fitFontSize (const char* s, CGFloat size, CGFloat maxW)
     status[0] = 0;
     activePreset = -1;
     host->guiBeginEdit (c.param);
-    [self setParam: c.param value: (float) (shown[c.param] + d * 0.01)];
+    [self setParam: c.param value: (float) (host->getParam (c.param) + d * 0.01)];
     host->guiEndEdit (c.param);
 }
 
