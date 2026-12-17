@@ -1,0 +1,6 @@
+build/
+Tests/levelloc_test
+Tests/preset_test
+Tests/vst_host_test
+Tests/*.so
+Tests/renders/
