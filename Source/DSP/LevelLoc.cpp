@@ -10,7 +10,7 @@
 namespace tbll
 {
 
-const double LevelLoc::kVoltsPerUnit = 0.06;    // 0 dBFS peak = 60 mV at the input: a loud mic close up
+const double LevelLoc::kVoltsPerUnit = 0.25;    // 0 dBFS peak = 0.25 V at the input: crushing well before 10
 
 namespace
 {
@@ -25,7 +25,7 @@ namespace
     // ---- INPUT LEVEL pot and gain cell
     const double kR33K   = 33000.0;    // (drawing)
     const double kR1     = 50000.0;    // R1 50K INPUT LEVEL (drawing)
-    const double kBeta   = 1.5e-3;     // Q9 JFET, A/V^2 (estimate)
+    const double kBeta   = 5.0e-3;     // Q9 JFET, A/V^2 (estimate): deep enough never to run out of range
     const double kNVt    = 0.15;       // how gradually the FET turns on with gate voltage (estimate)
     const double kVcOn   = 1.2;        // control volts where the FET starts to conduct (estimate)
     const double kVMin   = 0.03;       // bounds the even-order term near pinch-off (estimate)
@@ -49,10 +49,13 @@ namespace
     const double kScHpHz   = 30.0;     // 2u into 4.7K and Q3's bias
     const double kScLpHz   = 9000.0;   // .001 on Q3
     const double kAtkSec   = 0.003;    // 39 R into the 2u store, current-limited by Q6 / Q7 on 9 V (estimate)
-    const double kRelSec   = 2.0;      // 2u x 1M (drawing)
-    const double kMemUp    = 2.5;      // memory builds while limiting hard (estimate)
-    const double kMemDn    = 15.0;     // ... and fades slowly: long releases after heavy limiting
-    const double kMemShare = 0.95;     // the store relaxes towards this share of the memory
+    const double kRelSec   = 0.5;      // the 2u store's discharge as heard: voiced for the pumping, crushing
+                                       // release (1M alone would be 2 s; the gate and Q6 / Q7 leakage add to it)
+    // Slammed against its limit, the store soaks charge (the 10u source cap through the gate
+    // junction, behaviourally), so gross overdrive holds the gain down for seconds afterwards.
+    const double kSoakOn   = 1.45;     // detector volts above which it soaks (about 38 dB of reduction: gross overdrive)
+    const double kSoakUp   = 2.0;      // seconds to soak up
+    const double kSoakDn   = 6.0;      // seconds to give it back
     const double kVcMax    = kScRail - kVbe;
 
     // ---- Output transformer T2 (S2)
@@ -111,7 +114,7 @@ void Channel::reset()
 LevelLoc::LevelLoc()
     : fs (44100.0), fs4 (176400.0), distance (kDist12), inHi (false), outHi (false),
       inT (0.1), inG (0.1), outT (1.0), outG (1.0), smK (0.001),
-      vc (0.0), mem (0.0), atkK (0.1), relK (1e-5), memUpK (1e-6), memDnK (1e-6),
+      vc (0.0), soak (0.0), atkK (0.1), relK (1e-5), soakUpK (1e-6), soakDnK (1e-6),
       tap (kTap[kDist12]), inStep (kStepLo), outStep (kOutLo), rs (kR33K),
       tapT (kTap[kDist12]), inStepT (kStepLo), outStepT (kOutLo), wasStereo (false)
 {
@@ -126,8 +129,8 @@ void LevelLoc::prepare (double sampleRate)
     smK = 1.0 - std::exp (-1.0 / (0.02 * fs));
     atkK = 1.0 - std::exp (-1.0 / (kAtkSec * fs4));
     relK   = 1.0 - std::exp (-1.0 / (kRelSec * fs4));
-    memUpK = 1.0 - std::exp (-1.0 / (kMemUp * fs4));
-    memDnK = 1.0 - std::exp (-1.0 / (kMemDn * fs4));
+    soakUpK = 1.0 - std::exp (-1.0 / (kSoakUp * fs4));
+    soakDnK = 1.0 - std::exp (-1.0 / (kSoakDn * fs4));
     configure();
     reset();
 }
@@ -135,7 +138,7 @@ void LevelLoc::prepare (double sampleRate)
 void LevelLoc::reset()
 {
     for (int c = 0; c < 2; ++c) ch[c].reset();
-    vc = 0.0; mem = 0.0;
+    vc = 0.0; soak = 0.0;
     inG = inT; outG = outT;
     tap = tapT; inStep = inStepT; outStep = outStepT;
 }
@@ -246,14 +249,14 @@ void LevelLoc::process (const float* inL, const float* inR, float* outL, float* 
                 tickSignal (ch[1], ur[k], yr[k]);
                 if (ch[1].rect > d) d = ch[1].rect;
             }
-            // 2u store: charged fast by the detector, relaxing through 1M towards the memory
+            // 2u store: charged fast by the detector, discharging slowly. Driven hard, it is
+            // pinned far above where the FET is fully on, so the release takes longer to come
+            // back into range: the program-dependent release.
             if (d > kVcMax) d = kVcMax;
             if (d > vc) vc += (d - vc) * atkK;
-            const double floor = kMemShare * mem;
-            if (vc > floor) vc -= (vc - floor) * relK;
-            // memory follows the store up slowly and fades more slowly still
-            if (vc > mem) mem += (vc - mem) * memUpK;
-            else          mem -= mem * memDnK;
+            if (vc > soak) vc -= (vc - soak) * relK;
+            if (d > kSoakOn) soak += (d - soak) * soakUpK;
+            else             soak -= soak * soakDnK;
         }
 
         outL[i] = (float) (ch[0].down.downsample (yl) * outG);

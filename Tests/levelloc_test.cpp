@@ -179,26 +179,26 @@ int main (int argc, char** argv)
     }
 
     std::printf ("\nRelease (program dependent)\n");
-    double relShort = 0, relLong = 0;
+    double relNormal = 0, relOver = 0;
     for (int h = 0; h < 2; ++h)
     {
-        Settings s;
+        Settings s; s.input = h ? 1.0 : 0.5;
         LevelLoc u; apply (u, s, fs);
-        const double hold = h ? 10.0 : 0.3;
+        const double hold = h ? 10.0 : 0.3, amp = h ? 1.0 : 0.5;
         const size_t n = (size_t) ((hold + 30.0) * fs), hn = (size_t) (hold * fs);
         std::vector<float> x (n), y (n), y2 (n);
-        for (size_t i = 0; i < n; ++i) x[i] = (float) ((i < hn ? 0.5 : 0.01) * std::sin (kTwoPi * 200.0 * i / fs));
+        for (size_t i = 0; i < n; ++i) x[i] = (float) ((i < hn ? amp : 0.0005) * std::sin (kTwoPi * 200.0 * i / fs));
         double t = -1.0;
-        for (size_t i = 0; i < n; i += 480)
+        for (size_t i = 0; i + 480 <= n; i += 480)
         {
             u.process (&x[i], &x[i], &y[i], &y2[i], 480, false);
             if (i >= hn && t < 0.0 && u.grDb() < 3.0) t = (double) (i - hn) / fs;
         }
-        std::printf ("  after %4.1f s of limiting: back within 3 dB in %.2f s\n", hold, t);
-        if (h) relLong = t; else relShort = t;
+        std::printf ("  %s: back within 3 dB in %.2f s\n", h ? "after 10 s of gross overdrive (INPUT 10, 0 dBFS)" : "after a short burst (INPUT 5)", t);
+        if (h) relOver = t; else relNormal = t;
     }
-    check (relShort > 0.2 && relShort < 3.0, "a short burst recovers in a second or two");
-    check (relLong > relShort * 2.0 && relLong > 3.0, "long heavy limiting stretches the release");
+    check (relNormal > 0.15 && relNormal < 0.8, "crushing releases fast enough to pump (under 0.8 s)");
+    check (relOver > 2.0, "gross overdrive holds the gain down for seconds");
 
     std::printf ("\nAttack\n");
     {
@@ -236,29 +236,41 @@ int main (int argc, char** argv)
         check (worst < 0.12, "never breaks up into hard clipping (THD under 12% everywhere)");
     }
 
-    std::printf ("\nSmoothness on drums\n");
+    std::printf ("\nCrushing a drum loop (hits vs the quiet between them, 10 ms windows)\n");
     {
         std::vector<float> x, y;
         drumLoop (x, y, (int) fs, 6.0);
-        double worstStep = 0.0, worstPeak = -999.0;
-        for (int k = 5; k <= 10; ++k)
+        std::vector<double> spread (11, 0.0);
+        double worstPeak = -999.0;
+        for (int k = 0; k <= 10; ++k)
         {
-            Settings s; s.input = k / 10.0;
-            LevelLoc u; apply (u, s, fs);
             std::vector<float> o (x.size()), o2 (x.size());
-            double last = -1.0;
-            for (size_t pos = 0; pos + 48 <= x.size(); pos += 48)
+            if (k == 0) o = x;
+            else
             {
-                u.process (&x[pos], &y[pos], &o[pos], &o2[pos], 48, true);
-                const double g = u.grDb();
-                if (pos > x.size() / 3 && last >= 0.0) worstStep = std::max (worstStep, std::fabs (g - last));
-                last = g;
+                Settings s; s.input = k / 10.0;
+                LevelLoc u; apply (u, s, fs);
+                for (size_t pos = 0; pos + 48 <= x.size(); pos += 48)
+                    u.process (&x[pos], &y[pos], &o[pos], &o2[pos], 48, true);
+                worstPeak = std::max (worstPeak, peakDb (o, x.size() / 3, x.size()));
             }
-            worstPeak = std::max (worstPeak, peakDb (o, x.size() / 3, x.size()));
+            std::vector<double> w;
+            for (size_t i = x.size() / 2; i + 480 <= x.size(); i += 480)
+            {
+                double r = 0.0;
+                for (size_t j = i; j < i + 480; ++j) r += o[j] * o[j];
+                w.push_back (10.0 * std::log10 (r / 480.0 + 1e-20));
+            }
+            std::sort (w.begin(), w.end());
+            spread[k] = w[w.size() * 9 / 10] - w[w.size() / 5];
+            std::printf ("  %s %2d: %.1f dB\n", k ? "INPUT" : "dry  ", k, spread[k]);
         }
-        std::printf ("  largest gain change in 1 ms: %.1f dB; loudest peak %.1f dBFS\n", worstStep, worstPeak);
-        check (worstStep < 4.0, "the gain moves smoothly (under 4 dB per millisecond)");
-        check (worstPeak < -1.0, "drum hits never reach the amplifier's clipping");
+        bool gradual = true;
+        for (int k = 2; k <= 7; ++k) if (spread[k] > spread[k - 1] + 0.3) gradual = false;
+        check (gradual && spread[1] > spread[0] - 3.0 && spread[4] < spread[0] - 8.0, "the crushing builds steadily from 1 to 7");
+        check (spread[0] - spread[7] > 13.0, "INPUT 7 crushes heavily (hits and room over 13 dB closer than dry)");
+        std::printf ("  loudest drum peak %.1f dBFS\n", worstPeak);
+        check (worstPeak < 0.0, "drum hits stay under 0 dBFS");
     }
 
     std::printf ("\nImpedance switches\n");

@@ -20,12 +20,11 @@
 //   E -> 3.3K -> DISTANCE SELECTOR divider (18" or more: full, 12": -3.5 dB,
 //   6" or less: -9.5 dB; 12K / 22K / 5.6K) -> D -> Q3, Q4 gain stages -> Q5 phase
 //   splitter -> Q6 / Q7 full-wave peak detector charging the 2u store through 39 R
-//   (fast attack) -> 1M discharge (about 2 s release) -> point C -> 1M -> the FET gate.
+//   (fast attack) -> 1M discharge (pumping release) -> point C -> 1M -> the FET gate.
 //
-//   Program-dependent release: the store's charge also builds a slow "memory" (the
-//   10u source capacitor / gate junction, modelled behaviourally) so that after long,
-//   heavy limiting the release stretches out to many seconds (Soundtoys quote up to
-//   22 s for the original); short hits recover in about 2 s.
+//   Program-dependent release: crushing at normal settings pumps with a fast release; slammed
+//   against its limit (gross overdrive) the store soaks up charge and holds the gain down for
+//   seconds afterwards.
 //
 // Plugin only: OUTPUT trim (+-12 dB). Everything else is the unit as drawn.
 //
@@ -111,8 +110,8 @@ private:
     double inT, inG, outT, outG, smK;
 
     // detector
-    double vc, mem;
-    double atkK, relK, memUpK, memDnK;
+    double vc, soak;
+    double atkK, relK, soakUpK, soakDnK;
     double tap, inStep, outStep, rs;
     double tapT, inStepT, outStepT;     // switch targets (the switches glide over ~20 ms)
 
