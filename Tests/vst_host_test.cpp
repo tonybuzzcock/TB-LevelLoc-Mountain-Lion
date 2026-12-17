@@ -86,7 +86,7 @@ int main (int argc, char** argv)
     std::printf ("\nIdentity\n");
     check (e->magic == kEffectMagic, "magic is 'VstP'");
     check (e->numInputs == 2 && e->numOutputs == 2, "stereo in/out");
-    check (e->numParams == tbll::kNumParams && tbll::kNumParams == 11, "11 parameters (3 panel + 7 strip + Bypass)");
+    check (e->numParams == tbll::kNumParams && tbll::kNumParams == 7, "7 parameters (3 panel + 3 strip + Bypass)");
     check ((e->flags & effFlagsCanReplacing) != 0, "processReplacing supported");
     check ((e->flags & effFlagsIsSynth) == 0, "not flagged as an instrument");
     check (e->initialDelay == tbll::LevelLoc::latencySamples() && e->initialDelay > 0, "reports the oversampler's latency");
@@ -106,7 +106,7 @@ int main (int argc, char** argv)
     call (e, effSetBlockSize, 0, 512);
 
     std::printf ("\nParameters\n");
-    const char* expectDisp[11] = { "4.0", "12 in", "On", "Lo", "Lo", "3.0", "Slow", "Open", "100", "+0.0", "In" };
+    const char* expectDisp[7] = { "5.0", "12 in", "On", "Lo", "Lo", "+0.0", "In" };
     for (int i = 0; i < tbll::kNumParams; ++i)
     {
         char name[64] = { 0 }, disp[64] = { 0 }, label[64] = { 0 };
@@ -126,8 +126,8 @@ int main (int argc, char** argv)
     struct { int p; float v; const char* want; } shows[] = {
         { tbll::kInputLevel, 0.0f, "0.0" }, { tbll::kInputLevel, 1.0f, "10.0" },
         { tbll::kDistanceSel, 0.0f, "6 in" }, { tbll::kDistanceSel, 1.0f, "18 in" },
-        { tbll::kPower, 0.0f, "Off" }, { tbll::kInImp, 1.0f, "Hi" }, { tbll::kReleaseSw, 1.0f, "Fast" },
-        { tbll::kDarkness, 1.0f, "800" }, { tbll::kMix, 0.0f, "0" }, { tbll::kOutput, 1.0f, "+12.0" },
+        { tbll::kPower, 0.0f, "Off" }, { tbll::kInImp, 1.0f, "Hi" }, { tbll::kOutImp, 1.0f, "Hi" },
+        { tbll::kOutput, 1.0f, "+12.0" },
         { tbll::kOutput, 0.0f, "-12.0" }, { tbll::kBypass, 1.0f, "Bypass" } };
     for (int k = 0; k < (int) (sizeof (shows) / sizeof (shows[0])); ++k)
     {
@@ -156,8 +156,7 @@ int main (int argc, char** argv)
     tbll::LevelLoc& ref = *refp;
     ref.setInputLevel (tbll::kDefaults[tbll::kInputLevel]); ref.setDistance (tbll::kDist12);
     ref.setInputImpedance (false); ref.setOutputImpedance (false);
-    ref.setCrunch (tbll::kDefaults[tbll::kCrunch]); ref.setFastRelease (false);
-    ref.setDarkness (0.0); ref.setMix (1.0); ref.setOutput (0.5);
+    ref.setOutput (0.5);
     ref.prepare (sr);
     std::vector<float> refOut (sr), refOutR (sr);
     ref.process (&l[0], &r[0], &refOut[0], &refOutR[0], sr, false);
@@ -177,27 +176,17 @@ int main (int argc, char** argv)
     check (maxLR == 0.0, "a mono source gives identical sides");
     check (finite (ol) && finite (orr), "output finite");
 
-    // Latency: the dry path of MIX and the wet path both come out initialDelay samples later
+    // Latency: a small impulse (below the limiting) comes out initialDelay samples later
     {
-        e->setParameter (e, tbll::kMix, 0.0f);
-        std::vector<float> a (2048, 0.0f), b (2048, 0.0f), oa (2048), ob (2048);
-        runBlocks (e, a, b, oa, ob, 512);
-        a[100] = b[100] = 0.1f;
-        runBlocks (e, a, b, oa, ob, 512);
-        int at = 0; double best = 0.0;
-        for (int i = 0; i < 2048; ++i) if (std::fabs (oa[i]) > best) { best = std::fabs (oa[i]); at = i; }
-        std::printf ("  MIX 0: impulse in at 100, peak out at %d (latency %d)\n", at, e->initialDelay);
-        check (at - 100 == e->initialDelay, "dry path delayed by exactly the reported latency");
-        e->setParameter (e, tbll::kMix, 1.0f);
         e->setParameter (e, tbll::kInputLevel, 0.3f);
         std::vector<float> c (8192, 0.0f), d (8192, 0.0f), oc (8192), od (8192);
         runBlocks (e, c, d, oc, od, 512);
         c[1000] = d[1000] = 0.02f;
         runBlocks (e, c, d, oc, od, 512);
-        at = 0; best = 0.0;
+        int at = 0; double best = 0.0;
         for (int i = 0; i < 8192; ++i) if (std::fabs (oc[i]) > best) { best = std::fabs (oc[i]); at = i; }
-        std::printf ("  wet: impulse in at 1000, peak out at %d\n", at);
-        check (std::abs (at - 1000 - e->initialDelay) <= 3, "wet path lines up with the reported latency");
+        std::printf ("  impulse in at 1000, peak out at %d (latency %d)\n", at, e->initialDelay);
+        check (std::abs (at - 1000 - e->initialDelay) <= 3, "the output lines up with the reported latency");
         e->setParameter (e, tbll::kInputLevel, tbll::kDefaults[tbll::kInputLevel]);
     }
 

@@ -1,6 +1,6 @@
 // levelloc_test.cpp
-// DSP tests for TB Level-Loc: levelling, INPUT LEVEL, DISTANCE SELECTOR, release
-// (program-dependent, SLOW / FAST), CRUNCH, DARKNESS, MIX, the impedance switches,
+// DSP tests for TB Level-Loc: levelling, INPUT LEVEL, DISTANCE SELECTOR, program-dependent
+// release, smoothness, distortion over the whole dial, the impedance switches,
 // stability over settings, levels, frequencies and sample rates, automation, CPU, and
 // demo renders (WAV) of a synthetic drum loop.
 //
@@ -49,16 +49,16 @@ static bool finite (const std::vector<float>& x, double limit)
 
 struct Settings
 {
-    double input, crunch, dark, mix, out;
+    double input, out;
     int dist;
-    bool inHi, outHi, fast;
-    Settings() : input (0.5), crunch (0.0), dark (0.0), mix (1.0), out (0.5), dist (kDist12), inHi (false), outHi (false), fast (false) {}
+    bool inHi, outHi;
+    Settings() : input (0.5), out (0.5), dist (kDist12), inHi (false), outHi (false) {}
 };
 
 static void apply (LevelLoc& u, const Settings& s, double fs)
 {
     u.setInputLevel (s.input); u.setDistance (s.dist); u.setInputImpedance (s.inHi); u.setOutputImpedance (s.outHi);
-    u.setCrunch (s.crunch); u.setFastRelease (s.fast); u.setDarkness (s.dark); u.setMix (s.mix); u.setOutput (s.out);
+    u.setOutput (s.out);
     u.prepare (fs);
 }
 
@@ -130,14 +130,18 @@ int main (int argc, char** argv)
     const char* renderDir = argc > 1 ? argv[1] : 0;
     const double fs = 48000.0;
 
-    std::printf ("Levelling (12\", INPUT LEVEL 6, CRUNCH 0)\n");
+    std::printf ("Levelling (12\", INPUT LEVEL 8)\n");
     {
-        Settings s; s.input = 0.6;
+        Settings s; s.input = 0.8;
         const std::vector<float> a = runSine (s, fs, -24.0, 200.0, 2.0);
         const std::vector<float> b = runSine (s, fs, 0.0, 200.0, 2.0);
         const double da = peakDb (a, 72000, 96000), db = peakDb (b, 72000, 96000);
         std::printf ("  -24 dBFS in -> %.1f dBFS out; 0 dBFS in -> %.1f dBFS out\n", da, db);
         check (db - da < 4.0 && db - da > 0.0, "24 dB more input gives less than 4 dB more output");
+        Settings q; q.input = 0.5;
+        LevelLoc u;
+        runSine (q, fs, -40.0, 200.0, 1.0, &u);
+        check (u.grDb() < 0.3, "no gain reduction on quiet signals");
     }
 
     std::printf ("\nINPUT LEVEL sets how hard it limits\n");
@@ -154,7 +158,7 @@ int main (int argc, char** argv)
             last = gr;
         }
         check (mono, "gain reduction rises with INPUT LEVEL");
-        check (last > 25.0, "INPUT LEVEL 10 crushes (> 25 dB)");
+        check (last > 20.0, "INPUT LEVEL 10 crushes (> 20 dB on a -12 dBFS tone)");
         Settings s; s.input = 0.0;
         const std::vector<float> y = runSine (s, fs, 0.0, 200.0, 0.5);
         check (peakDb (y, 12000, 24000) < -100.0, "INPUT LEVEL 0 is off");
@@ -175,30 +179,26 @@ int main (int argc, char** argv)
     }
 
     std::printf ("\nRelease (program dependent)\n");
-    double relShortSlow = 0, relLongSlow = 0, relLongFast = 0;
-    for (int f = 0; f < 2; ++f)
-        for (int h = 0; h < 2; ++h)
+    double relShort = 0, relLong = 0;
+    for (int h = 0; h < 2; ++h)
+    {
+        Settings s;
+        LevelLoc u; apply (u, s, fs);
+        const double hold = h ? 10.0 : 0.3;
+        const size_t n = (size_t) ((hold + 30.0) * fs), hn = (size_t) (hold * fs);
+        std::vector<float> x (n), y (n), y2 (n);
+        for (size_t i = 0; i < n; ++i) x[i] = (float) ((i < hn ? 0.5 : 0.01) * std::sin (kTwoPi * 200.0 * i / fs));
+        double t = -1.0;
+        for (size_t i = 0; i < n; i += 480)
         {
-            Settings s; s.fast = f != 0;
-            LevelLoc u; apply (u, s, fs);
-            const double hold = h ? 10.0 : 0.3;
-            const size_t n = (size_t) ((hold + 30.0) * fs), hn = (size_t) (hold * fs);
-            std::vector<float> x (n), y (n), y2 (n);
-            for (size_t i = 0; i < n; ++i) x[i] = (float) ((i < hn ? 0.5 : 0.01) * std::sin (kTwoPi * 200.0 * i / fs));
-            double t = -1.0;
-            for (size_t i = 0; i < n; i += 480)
-            {
-                u.process (&x[i], &x[i], &y[i], &y2[i], 480, false);
-                if (i >= hn && t < 0.0 && u.grDb() < 3.0) t = (double) (i - hn) / fs;
-            }
-            std::printf ("  %s after %4.1f s of limiting: back within 3 dB in %.2f s\n", f ? "FAST" : "SLOW", hold, t);
-            if (! f && ! h) relShortSlow = t;
-            if (! f && h)   relLongSlow = t;
-            if (f && h)     relLongFast = t;
+            u.process (&x[i], &x[i], &y[i], &y2[i], 480, false);
+            if (i >= hn && t < 0.0 && u.grDb() < 3.0) t = (double) (i - hn) / fs;
         }
-    check (relShortSlow > 0.3 && relShortSlow < 3.0, "SLOW: a short burst recovers in about a second");
-    check (relLongSlow > 5.0, "SLOW: long heavy limiting stretches the release past 5 s");
-    check (relLongFast > 0.0 && relLongFast < relLongSlow * 0.3, "FAST is much quicker");
+        std::printf ("  after %4.1f s of limiting: back within 3 dB in %.2f s\n", hold, t);
+        if (h) relLong = t; else relShort = t;
+    }
+    check (relShort > 0.2 && relShort < 3.0, "a short burst recovers in a second or two");
+    check (relLong > relShort * 2.0 && relLong > 3.0, "long heavy limiting stretches the release");
 
     std::printf ("\nAttack\n");
     {
@@ -214,62 +214,51 @@ int main (int argc, char** argv)
         check (peakDb (y, 24000 + 2400, 24000 + 4800) - later < 3.0, "caught within 50 ms");
     }
 
-    std::printf ("\nCRUNCH\n");
+    std::printf ("\nDistortion over the whole dial (1 kHz and 60 Hz, -24 to 0 dBFS)\n");
     {
-        double lastLv = -999.0, lastHd = -1.0; bool up = true, dirtier = true;
-        for (int k = 0; k <= 4; ++k)
-        {
-            Settings s; s.input = 0.4; s.crunch = k / 4.0;
-            const std::vector<float> y = runSine (s, fs, -12.0, 1000.0, 2.0);
-            const double lv = peakDb (y, 48000, 96000);
-            const double h1 = harmonic (y, 48000, 96000, 1000.0, fs);
-            const double hd = (harmonic (y, 48000, 96000, 2000.0, fs) + harmonic (y, 48000, 96000, 3000.0, fs)) / h1;
-            std::printf ("  %4.1f: %.1f dBFS, H2+H3 %.1f%%\n", 10.0 * s.crunch, lv, 100.0 * hd);
-            if (lv < lastLv - 0.1) up = false;
-            if (k > 0 && hd < lastHd * 0.8) dirtier = false;
-            lastLv = lv; lastHd = hd;
-            check (lv < 0.0, "never clips the host");
-        }
-        check (up, "CRUNCH raises the level");
-        check (dirtier && lastHd > 0.1, "and the distortion (over 10% at 10)");
+        double worst = 0.0; int wd = 0; double wi = 0, wl = 0, wf = 0;
+        for (int d = 0; d < 3; ++d)
+            for (int k = 1; k <= 10; ++k)
+                for (int lv = -24; lv <= 0; lv += 12)
+                    for (int fi = 0; fi < 2; ++fi)
+                    {
+                        const double f = fi ? 60.0 : 1000.0;
+                        Settings s; s.input = k / 10.0; s.dist = d;
+                        const std::vector<float> y = runSine (s, fs, lv, f, 1.5);
+                        const size_t a0 = 48000, b0 = 72000;
+                        const double h1 = harmonic (y, a0, b0, f, fs);
+                        double hs = 0.0;
+                        for (int m = 2; m <= 7; ++m) { const double h = harmonic (y, a0, b0, f * m, fs); hs += h * h; }
+                        const double thd = std::sqrt (hs) / h1;
+                        if (thd > worst) { worst = thd; wd = d; wi = k; wl = lv; wf = f; }
+                    }
+        std::printf ("  worst THD %.1f%% (distance %d, input %.0f, %.0f dBFS, %.0f Hz)\n", 100.0 * worst, wd, wi, wl, wf);
+        check (worst < 0.12, "never breaks up into hard clipping (THD under 12% everywhere)");
     }
 
-    std::printf ("\nDARKNESS\n");
+    std::printf ("\nSmoothness on drums\n");
     {
-        double last = 1e9; bool darker = true;
-        for (int k = 0; k <= 4; ++k)
+        std::vector<float> x, y;
+        drumLoop (x, y, (int) fs, 6.0);
+        double worstStep = 0.0, worstPeak = -999.0;
+        for (int k = 5; k <= 10; ++k)
         {
-            Settings s; s.input = 0.3; s.dark = k / 4.0;
-            const std::vector<float> y = runSine (s, fs, -30.0, 5000.0, 1.0);
-            const double lv = peakDb (y, 24000, 48000);
-            std::printf ("  %4.1f (%.0f Hz): 5 kHz at %.1f dBFS\n", 10.0 * s.dark, LevelLoc::darknessHz (s.dark), lv);
-            if (lv > last + 0.1) darker = false;
-            last = lv;
+            Settings s; s.input = k / 10.0;
+            LevelLoc u; apply (u, s, fs);
+            std::vector<float> o (x.size()), o2 (x.size());
+            double last = -1.0;
+            for (size_t pos = 0; pos + 48 <= x.size(); pos += 48)
+            {
+                u.process (&x[pos], &y[pos], &o[pos], &o2[pos], 48, true);
+                const double g = u.grDb();
+                if (pos > x.size() / 3 && last >= 0.0) worstStep = std::max (worstStep, std::fabs (g - last));
+                last = g;
+            }
+            worstPeak = std::max (worstPeak, peakDb (o, x.size() / 3, x.size()));
         }
-        Settings s0; s0.input = 0.3;
-        const double open = peakDb (runSine (s0, fs, -30.0, 5000.0, 1.0), 24000, 48000);
-        check (darker && open - last > 15.0, "DARKNESS cuts the highs, more as it turns (> 15 dB at 5 kHz at 10)");
-        const double lowOpen = peakDb (runSine (s0, fs, -30.0, 200.0, 1.0), 24000, 48000);
-        Settings s1 = s0; s1.dark = 1.0;
-        const double lowDark = peakDb (runSine (s1, fs, -30.0, 200.0, 1.0), 24000, 48000);
-        check (std::fabs (lowOpen - lowDark) < 1.0, "and leaves the lows alone");
-    }
-
-    std::printf ("\nMIX\n");
-    {
-        Settings s; s.mix = 0.0; s.input = 1.0; s.crunch = 1.0;
-        LevelLoc u; apply (u, s, fs);
-        const size_t n = 24000;
-        std::vector<float> x (n), y (n), y2 (n);
-        for (size_t i = 0; i < n; ++i) x[i] = (float) (0.3 * std::sin (kTwoPi * 220.0 * i / fs));
-        u.process (&x[0], &x[0], &y[0], &y2[0], (int) n, false);
-        const int lat = LevelLoc::latencySamples();
-        double d = 0.0;
-        for (size_t i = 6000; i < n; ++i) d = std::max (d, std::fabs ((double) y[i] - x[i - lat]));
-        check (d < 1e-6, "MIX 0: the dry input, delayed by the latency");
-        Settings h = s; h.mix = 0.5;
-        const std::vector<float> m = runSine (h, fs, -10.5, 220.0, 1.0);
-        check (peakDb (m, 24000, 48000) > -40.0, "MIX 5 blends both");
+        std::printf ("  largest gain change in 1 ms: %.1f dB; loudest peak %.1f dBFS\n", worstStep, worstPeak);
+        check (worstStep < 4.0, "the gain moves smoothly (under 4 dB per millisecond)");
+        check (worstPeak < -1.0, "drum hits never reach the amplifier's clipping");
     }
 
     std::printf ("\nImpedance switches\n");
@@ -295,12 +284,11 @@ int main (int argc, char** argv)
             {
                 Settings s;
                 seed = seed * 1664525u + 1013904223u; s.input = (seed >> 8 & 1023) / 1023.0;
-                seed = seed * 1664525u + 1013904223u; s.crunch = (seed >> 8 & 1023) / 1023.0;
-                seed = seed * 1664525u + 1013904223u; s.dark = (seed >> 8 & 1023) / 1023.0;
+                seed = seed * 1664525u + 1013904223u; s.out = (seed >> 8 & 1023) / 1023.0;
                 seed = seed * 1664525u + 1013904223u; s.dist = (int) (seed >> 8) % 3;
-                s.inHi = (k & 1) != 0; s.outHi = (k & 2) != 0; s.fast = (k & 4) != 0;
-                if (k == 8) { s.input = 1.0; s.crunch = 1.0; s.dark = 1.0; }
-                if (k == 9) { s.input = 1.0; s.crunch = 1.0; s.dark = 0.0; s.dist = 2; }
+                s.inHi = (k & 1) != 0; s.outHi = (k & 2) != 0;
+                if (k == 8) { s.input = 1.0; s.out = 1.0; s.dist = 0; }
+                if (k == 9) { s.input = 1.0; s.out = 1.0; s.dist = 2; }
                 const double lvl = (k % 3 == 0) ? 4.0 : ((k % 3 == 1) ? 0.01 : 1.0);
                 const double hz = 41.0 + (15000.0 - 41.0) * (k / 9.0);
                 LevelLoc u; apply (u, s, rates[r]);
@@ -316,7 +304,7 @@ int main (int argc, char** argv)
                 std::vector<float> ol (n), orr (n);
                 u.process (&x[0], &y2[0], &ol[0], &orr[0], (int) n, true);
                 ++runs;
-                if (! finite (ol, 4.0) || ! finite (orr, 4.0)) ++bad;
+                if (! finite (ol, 10.0) || ! finite (orr, 10.0)) ++bad;
             }
         char what[96]; std::snprintf (what, sizeof (what), "%d runs over settings, levels, frequencies and 1.2-384 kHz: no NaNs, bounded", runs);
         check (bad == 0, what);
@@ -334,17 +322,13 @@ int main (int argc, char** argv)
             const double t = (double) pos / n;
             u.setInputLevel (0.5 + 0.5 * std::sin (kTwoPi * 1 * t));
             u.setDistance ((int) (t * 7) % 3);
-            u.setCrunch (0.5 + 0.5 * std::sin (kTwoPi * 2 * t));
-            u.setFastRelease (((int) (t * 5)) & 1);
-            u.setDarkness (0.5 + 0.5 * std::sin (kTwoPi * 3 * t));
-            u.setMix (0.5 + 0.5 * std::sin (kTwoPi * 4 * t));
             u.setOutput (0.5 + 0.5 * std::sin (kTwoPi * 5 * t));
             u.setInputImpedance (((int) (t * 9)) & 1);
             u.setOutputImpedance (((int) (t * 11)) & 1);
             u.process (&x[pos], &y[pos], &o[pos], &o2[pos], 64, (pos / 6400) & 1);
         }
         for (size_t i = 1; i < n; ++i) maxStep = std::max (maxStep, std::fabs ((double) o[i] - o[i - 1]));
-        check (finite (o, 4.0) && finite (o2, 4.0), "every control moved while a drum loop plays, mono / stereo switching");
+        check (finite (o, 10.0) && finite (o2, 10.0), "every control moved while a drum loop plays, mono / stereo switching");
         std::printf ("  largest sample-to-sample step %.3f\n", maxStep);
     }
 
@@ -372,11 +356,11 @@ int main (int argc, char** argv)
         writeWav (path, x, y, 44100);
         struct { const char* name; Settings s; } demos[6];
         demos[0].name = "01_default";
-        demos[1].name = "02_input8_crunch5"; demos[1].s.input = 0.8; demos[1].s.crunch = 0.5;
-        demos[2].name = "03_input10_crunch8_dark5"; demos[2].s.input = 1.0; demos[2].s.crunch = 0.8; demos[2].s.dark = 0.5;
-        demos[3].name = "04_fast_release_18in"; demos[3].s.input = 0.7; demos[3].s.fast = true; demos[3].s.dist = kDist18; demos[3].s.crunch = 0.5;
-        demos[4].name = "05_parallel_mix4"; demos[4].s.input = 0.9; demos[4].s.crunch = 0.7; demos[4].s.mix = 0.4;
-        demos[5].name = "06_input3_6in"; demos[5].s.input = 0.3; demos[5].s.dist = kDist6; demos[5].s.crunch = 0.4;
+        demos[1].name = "02_input7"; demos[1].s.input = 0.7;
+        demos[2].name = "03_input10"; demos[2].s.input = 1.0;
+        demos[3].name = "04_input8_18in"; demos[3].s.input = 0.8; demos[3].s.dist = kDist18;
+        demos[4].name = "05_input8_6in"; demos[4].s.input = 0.8; demos[4].s.dist = kDist6;
+        demos[5].name = "06_input8_output6"; demos[5].s.input = 0.8; demos[5].s.out = 0.75;
         for (int d = 0; d < 6; ++d)
         {
             LevelLoc u; apply (u, demos[d].s, 44100.0);

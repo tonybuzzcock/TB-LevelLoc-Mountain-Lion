@@ -1,7 +1,6 @@
 // LevelLoc.h
 // Shure Level-Loc (Model M62 Audio Level Controller), built from the user's schematic,
-// plus the four extras of the Soundtoys Devil-Loc Deluxe (Crunch, Release fast / slow,
-// Darkness, Mix).
+
 //
 // Signal path (everything at 4x the host rate):
 //
@@ -28,12 +27,7 @@
 //   heavy limiting the release stretches out to many seconds (Soundtoys quote up to
 //   22 s for the original); short hits recover in about 2 s.
 //
-// Devil-Loc Deluxe extras (after the detector tap, so they never change the levelling):
-//   CRUNCH    make-up drive into the Q2 / output stage's transistor clipping (0 .. +30 dB)
-//   RELEASE   SLOW (the circuit as drawn) or FAST
-//   DARKNESS  12 dB/octave high cut after the distortion (open .. 800 Hz)
-//   MIX       dry (delay-matched) .. wet
-//   OUTPUT    plugin trim, +-12 dB
+// Plugin only: OUTPUT trim (+-12 dB). Everything else is the unit as drawn.
 //
 // Stereo: two signal paths sharing one control voltage (linked), so the image holds.
 // Volts in and out internally, double precision, plain C++98, no allocation after
@@ -71,7 +65,6 @@ struct Channel
 {
     Transformer inXfmr, outXfmr;
     FirstOrder ampLp, ampHp, scHp, scLp, outDc;
-    Biquad dark;
     double lastGain;       // FET divider gain (for the meter)
     double rect;           // detector output this sample
     Oversampler4x up, down;
@@ -92,10 +85,6 @@ public:
     // Plugin strip
     void setInputImpedance (bool hi);   // S1
     void setOutputImpedance (bool hi);  // S2
-    void setCrunch (double v);          // 0..1
-    void setFastRelease (bool fast);
-    void setDarkness (double v);        // 0..1
-    void setMix (double v);             // 0 = dry .. 1 = wet
     void setOutput (double v);          // 0..1, 0.5 = 0 dB
 
     void process (const float* inL, const float* inR, float* outL, float* outR, int n, bool stereo = true);
@@ -104,8 +93,6 @@ public:
 
     // Introspection
     static double inputLevelGain (double v);     // the pot (audio taper)
-    static double crunchDb (double v);
-    static double darknessHz (double v);
     static double outputDb (double v);
     double grDb() const;                         // gain reduction now (dB, >= 0)
     double controlVolts() const { return vc; }
@@ -113,16 +100,15 @@ public:
     static const double kVoltsPerUnit;           // 1.0 in the host = this many volts peak
 
 private:
-    inline double tickSignal (Channel& c, double x, double& wetOut);
+    inline double tickSignal (Channel& c, double x, double& out);
     void configure();
 
     double fs, fs4;
     int distance;
-    bool inHi, outHi, fast;
+    bool inHi, outHi;
 
     // smoothed controls
-    double inT, inG, crT, crG, mixT, mixG, outT, outG, darkHzT, darkHz, smK;
-    int darkCount;
+    double inT, inG, outT, outG, smK;
 
     // detector
     double vc, mem;
@@ -131,9 +117,6 @@ private:
     double tapT, inStepT, outStepT;     // switch targets (the switches glide over ~20 ms)
 
     Channel ch[2];
-    enum { kDryLen = 64 };
-    double dryLine[2][kDryLen];
-    int dryPos;
     bool wasStereo;
 };
 

@@ -1,10 +1,9 @@
 // LevelLocVST.cpp
-// VST 2.4 wrapper for TB Level-Loc (Shure Level-Loc M62 Audio Level Controller, plus
-// the Devil-Loc Deluxe extras).
+// VST 2.4 wrapper for TB Level-Loc (Shure Level-Loc M62 Audio Level Controller).
 //
 // - Parameters follow the unit's front panel (INPUT LEVEL, DISTANCE SELECTOR, the power
-//   toggle), then the plugin strip (INPUT / OUTPUT IMPEDANCE, CRUNCH, RELEASE, DARKNESS,
-//   MIX, OUTPUT), then BYPASS (the MASTER CONTROL LEVEL-LOC / BYPASS switch).
+//   toggle), then the plugin strip (INPUT / OUTPUT IMPEDANCE, OUTPUT trim), then BYPASS
+//   (the MASTER CONTROL LEVEL-LOC / BYPASS switch).
 // - Stereo in, stereo out: two signal paths with one shared (linked) control voltage.
 //   A mono source (both inputs the same) runs one path and feeds both outputs.
 // - BYPASS crossfades this plugin to its dry input over about 10 ms, the dry delayed by
@@ -229,7 +228,7 @@ private:
 
             case effGetParamLabel:
                 if (ptr && index >= 0 && index < kNumParams)
-                    copyString ((char*) ptr, kParamKind[index] == kOutKind ? "dB" : (kParamKind[index] == kDarkKind ? "Hz" : (kParamKind[index] == kMixKind ? "%" : "")), kVstMaxParamStrLen);
+                    copyString ((char*) ptr, kParamKind[index] == kOutKind ? "dB" : "", kVstMaxParamStrLen);
                 return 0;
             case effGetParamDisplay:
                 if (ptr && index >= 0 && index < kNumParams)
@@ -318,16 +317,6 @@ private:
             }
             case kOnOff:    std::strcpy (buf, isOn (v) ? "On" : "Off"); break;
             case kImpKind:  std::strcpy (buf, isOn (v) ? "Hi" : "Lo"); break;
-            case kRelKind:  std::strcpy (buf, isOn (v) ? "Fast" : "Slow"); break;
-            case kDarkKind:
-            {
-                const double hz = LevelLoc::darknessHz (v);
-                if (v <= 0.0f) std::strcpy (buf, "Open");
-                else if (hz >= 1000.0) std::snprintf (buf, sizeof (buf), "%.1fk", hz / 1000.0);
-                else std::snprintf (buf, sizeof (buf), "%.0f", hz);
-                break;
-            }
-            case kMixKind:  std::snprintf (buf, sizeof (buf), "%.0f", 100.0 * v); break;
             case kOutKind:
             {
                 double d = LevelLoc::outputDb (v);
@@ -360,10 +349,6 @@ private:
             case kDistanceSel: unit.setDistance (stepIndex (params[index], kDistCount)); break;
             case kInImp:       unit.setInputImpedance (isOn (params[index])); break;
             case kOutImp:      unit.setOutputImpedance (isOn (params[index])); break;
-            case kCrunch:      unit.setCrunch (v); break;
-            case kReleaseSw:   unit.setFastRelease (isOn (params[index])); break;
-            case kDarkness:    unit.setDarkness (v); break;
-            case kMix:         unit.setMix (v); break;
             case kOutput:      unit.setOutput (v); break;
             default: break;     // POWER and BYPASS are applied in processReplacing
         }

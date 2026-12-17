@@ -13,7 +13,7 @@ namespace tbll
 
 namespace
 {
-    const char* const kHeader = "TBLEVELLOC-PRESETS 1";
+    const char* const kHeader = "TBLEVELLOC-PRESETS 2";
 
     // mkdir -p for the folder containing 'file'
     void makeParentDirs (const std::string& file)

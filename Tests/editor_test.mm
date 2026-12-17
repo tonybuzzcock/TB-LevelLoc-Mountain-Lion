@@ -158,22 +158,22 @@ int main (int argc, char** argv)
 
     // Each knob answers where it is drawn
     {
-        const int knobs[5] = { kInputLevel, kCrunch, kDarkness, kMix, kOutput };
-        const CGFloat kx[5] = { 192, 320, 416, 512, 608 };
-        const CGFloat ky[5] = { 124, 328, 328, 328, 328 };
+        const int knobs[2] = { kInputLevel, kOutput };
+        const CGFloat kx[2] = { 192, 240 };
+        const CGFloat ky[2] = { 124, 328 };
         bool all = true;
-        for (int k = 0; k < 5; ++k)
+        for (int k = 0; k < 2; ++k)
         {
-            for (int j = 0; j < 5; ++j) e->setParameter (e, knobs[j], 0.5f);
+            for (int j = 0; j < 2; ++j) e->setParameter (e, knobs[j], 0.5f);
             mouse (win, panel, NSLeftMouseDown,    NSMakePoint (kx[k], ky[k]));
             mouse (win, panel, NSLeftMouseDragged, NSMakePoint (kx[k], ky[k] - 20));
             mouse (win, panel, NSLeftMouseUp,      NSMakePoint (kx[k], ky[k] - 20));
             bool others = true;
-            for (int j = 0; j < 5; ++j) if (j != k && e->getParameter (e, knobs[j]) != 0.5f) others = false;
+            for (int j = 0; j < 2; ++j) if (j != k && e->getParameter (e, knobs[j]) != 0.5f) others = false;
             if (! (e->getParameter (e, knobs[k]) > 0.55f) || ! others) { all = false; std::printf ("  knob %d did not turn alone\n", knobs[k]); }
         }
-        for (int j = 0; j < 5; ++j) e->setParameter (e, knobs[j], kDefaults[knobs[j]]);
-        check (all, "INPUT LEVEL, CRUNCH, DARKNESS, MIX, OUTPUT each turn on their own");
+        for (int j = 0; j < 2; ++j) e->setParameter (e, knobs[j], kDefaults[knobs[j]]);
+        check (all, "INPUT LEVEL and OUTPUT each turn on their own");
     }
 
     // DISTANCE SELECTOR: click each slide position, then each legend
@@ -200,21 +200,21 @@ int main (int argc, char** argv)
 
     // Strip rockers: top half = top legend, bottom half = bottom legend
     {
-        const int ps[3] = { kInImp, kOutImp, kReleaseSw };
-        const CGFloat xs[3] = { 60, 132, 222 };
+        const int ps[2] = { kInImp, kOutImp };
+        const CGFloat xs[2] = { 60, 132 };
         bool ok = true;
-        for (int k = 0; k < 3; ++k)
+        for (int k = 0; k < 2; ++k)
         {
             click (win, panel, xs[k], 322);
             if (! isOn (e->getParameter (e, ps[k]))) ok = false;
             click (win, panel, xs[k], 342);
             if (isOn (e->getParameter (e, ps[k]))) ok = false;
         }
-        check (ok, "INPUT / OUTPUT IMPEDANCE and RELEASE rockers switch both ways");
-        click (win, panel, 222, 322);
+        check (ok, "INPUT / OUTPUT IMPEDANCE rockers switch both ways");
+        click (win, panel, 60, 322);
         pump (0.1);
-        renderPNG (panel, dir + "/panel_release_fast.png");
-        click (win, panel, 222, 342);
+        renderPNG (panel, dir + "/panel_input_hi.png");
+        click (win, panel, 60, 342);
     }
 
     // POWER toggle
@@ -246,12 +246,12 @@ int main (int argc, char** argv)
         check (e->getParameter (e, kBypass) < 0.5f, "MASTER CONTROL up: LEVEL-LOC");
     }
 
-    // DARKNESS turned shows in the readout
-    mouse (win, panel, NSLeftMouseDown,    NSMakePoint (416, 328));
-    mouse (win, panel, NSLeftMouseDragged, NSMakePoint (416, 238));
-    mouse (win, panel, NSLeftMouseUp,      NSMakePoint (416, 238));
+    // OUTPUT turned shows in the readout
+    mouse (win, panel, NSLeftMouseDown,    NSMakePoint (240, 328));
+    mouse (win, panel, NSLeftMouseDragged, NSMakePoint (240, 298));
+    mouse (win, panel, NSLeftMouseUp,      NSMakePoint (240, 298));
     renderPNG (panel, dir + "/panel_readout.png");
-    e->setParameter (e, kDarkness, kDefaults[kDarkness]);
+    e->setParameter (e, kOutput, kDefaults[kOutput]);
 
     std::printf ("\nPresets\n");
     #define SLOT(k) NSMakePoint (728.0 + (k) * 27.0 + 12.0, 332.0)
@@ -274,7 +274,7 @@ int main (int argc, char** argv)
     renderPNG (panel, dir + "/panel_naming.png");
     if (field)
     {
-        [field setStringValue: @"Drum room smash, 18 in, crunch 7"];
+        [field setStringValue: @"Drum room smash, 18 in"];
         [field sendAction: [field action] to: [field target]];       // Return
         pump (0.2);
     }
@@ -283,7 +283,7 @@ int main (int argc, char** argv)
     if (pf)
     {
         char ln[256];
-        while (std::fgets (ln, sizeof (ln), pf)) if (std::strstr (ln, "name 3: Drum room smash, 18 in, crunch 7")) named = true;
+        while (std::fgets (ln, sizeof (ln), pf)) if (std::strstr (ln, "name 3: Drum room smash, 18 in")) named = true;
         std::fclose (pf);
     }
     check (named, "Return saves the name with the preset");
@@ -311,7 +311,7 @@ int main (int argc, char** argv)
     mouse (win, panel, NSLeftMouseUp,   NSMakePoint (1069, 332));
     field = nil;
     for (NSView* sv in [panel subviews]) if ([sv isKindOfClass: [NSTextField class]]) field = (NSTextField*) sv;
-    check (field != nil && [[field stringValue] isEqualToString: @"Drum room smash, 18 in, crunch 7"], "clicking the readout opens the name to edit");
+    check (field != nil && [[field stringValue] isEqualToString: @"Drum room smash, 18 in"], "clicking the readout opens the name to edit");
     if (field)
     {
         [field setStringValue: @"Something else"];
@@ -323,7 +323,7 @@ int main (int argc, char** argv)
     if (pf)
     {
         char ln[256];
-        while (std::fgets (ln, sizeof (ln), pf)) if (std::strstr (ln, "name 3: Drum room smash, 18 in, crunch 7")) named = true;
+        while (std::fgets (ln, sizeof (ln), pf)) if (std::strstr (ln, "name 3: Drum room smash, 18 in")) named = true;
         std::fclose (pf);
     }
     check (named, "Esc keeps the old name");
@@ -337,7 +337,7 @@ int main (int argc, char** argv)
 
     std::printf ("\nHost automation shows on the panel\n");
     NSData* pngBefore = renderPNG (panel, dir + "/panel_before_host.png");
-    e->setParameter (e, kCrunch, 1.0f);
+    e->setParameter (e, kOutput, 1.0f);
     e->setParameter (e, kDistanceSel, 0.0f);
     pump (0.3);
     NSData* pngAfter = renderPNG (panel, dir + "/panel_changed.png");
@@ -347,9 +347,7 @@ int main (int argc, char** argv)
     {
         for (int i = 0; i < kNumParams; ++i) e->setParameter (e, i, kDefaults[i]);
         e->setParameter (e, kInputLevel, 0.65f);
-        e->setParameter (e, kCrunch, 0.55f);
-        e->setParameter (e, kDarkness, 0.3f);
-        e->setParameter (e, kMix, 0.8f);
+        e->setParameter (e, kOutput, 0.62f);
         play (e, 0.3, 1000.0, 44100);
         pump (0.3);
         click (win, panel, 192, 124);                                 // readout shows INPUT LEVEL

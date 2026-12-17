@@ -5,8 +5,8 @@
 // where the unit has its maker's name, a plain nameplate, the three-position DISTANCE
 // SELECTOR slide in the middle, the red lamp over the power toggle, and the MASTER
 // CONTROL LEVEL-LOC / BYPASS rocker on the right. Original artwork (no maker's logo or
-// badge). Below it, the plugin strip: the rear INPUT / OUTPUT IMPEDANCE switches, the
-// Deluxe extras (CRUNCH, RELEASE, DARKNESS, MIX, OUTPUT), the presets and the readout.
+// badge). Below it, the plugin strip: the rear INPUT / OUTPUT IMPEDANCE switches, an
+// OUTPUT trim, the presets and the readout.
 // Every switch lights up on its engaged side.
 //
 // Cocoa, manual retain/release, and only APIs that exist in Mac OS X 10.8.
@@ -52,11 +52,7 @@ const Ctl kCtls[] = {
     // Plugin strip
     { kInImp,       kCtlRocker,     60, 332, 0,  "INPUT",    "LO",   "HI" },
     { kOutImp,      kCtlRocker,    132, 332, 0,  "OUTPUT",   "LO",   "HI" },
-    { kReleaseSw,   kCtlRocker,    222, 332, 0,  "RELEASE",  "SLOW", "FAST" },
-    { kCrunch,      kCtlSmallKnob, 320, 328, 19, "CRUNCH",   "0",    "10" },
-    { kDarkness,    kCtlSmallKnob, 416, 328, 19, "DARKNESS", "OPEN", "DARK" },
-    { kMix,         kCtlSmallKnob, 512, 328, 19, "MIX",      "DRY",  "WET" },
-    { kOutput,      kCtlSmallKnob, 608, 328, 19, "OUTPUT",   "-12",  "+12" },
+    { kOutput,      kCtlSmallKnob, 240, 328, 19, "OUTPUT",   "-12",  "+12" },
 };
 const int kNumCtls = (int) (sizeof (kCtls) / sizeof (kCtls[0]));
 
@@ -391,9 +387,6 @@ static CGFloat fitFontSize (const char* s, CGFloat size, CGFloat maxW)
     [ink set];
     strokeLine (30, 286.5, 30, 281.5, 1.0);  strokeLine (30, 281.5, 64, 281.5, 1.0);
     strokeLine (128, 281.5, 162, 281.5, 1.0); strokeLine (162, 281.5, 162, 286.5, 1.0);
-    drawText ("DELUXE", boldFont (9.0), ink, 416, 281);
-    strokeLine (190, 286.5, 190, 281.5, 1.0); strokeLine (190, 281.5, 392, 281.5, 1.0);
-    strokeLine (440, 281.5, 644, 281.5, 1.0); strokeLine (644, 281.5, 644, 286.5, 1.0);
 }
 
 - (void) drawScaleForCtl: (const Ctl&) c
@@ -669,8 +662,6 @@ static CGFloat fitFontSize (const char* s, CGFloat size, CGFloat maxW)
         {
             case kInImp:  name = "INPUT IMPEDANCE"; break;
             case kOutImp: name = "OUTPUT IMPEDANCE"; break;
-            case kDarkness: if (shown[kDarkness] > 0.0f) unit = " HZ"; break;
-            case kMix:    unit = "% WET"; break;
             case kOutput: unit = " DB"; break;
             default: break;
         }
